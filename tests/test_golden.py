@@ -4,7 +4,6 @@ Validates schema, distribution, and class-vocabulary alignment.
 """
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -14,13 +13,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "01_generate_golden.py"
-
-
-def _load_module():
-    spec = importlib.util.spec_from_file_location("generate_golden", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_script_exists():
@@ -34,6 +26,7 @@ def test_cli_writes_csv(tmp_path):
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
+        timeout=30,
     )
     assert result.returncode == 0, result.stderr
     assert out.exists()
@@ -41,11 +34,11 @@ def test_cli_writes_csv(tmp_path):
 
 def test_distribution_and_schema(tmp_path):
     out = tmp_path / "golden.csv"
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out), "--seed", "42"],
-        check=True,
-        cwd=REPO_ROOT,
+        capture_output=True, text=True, cwd=REPO_ROOT, timeout=30,
     )
+    assert result.returncode == 0, result.stderr
     df = pd.read_csv(out)
 
     assert list(df.columns) == ["Path", "Size", "Owner", "Permissions", "Label"]
@@ -57,11 +50,11 @@ def test_distribution_and_schema(tmp_path):
 
 def test_paths_match_class_vocab(tmp_path):
     out = tmp_path / "golden.csv"
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out), "--seed", "42"],
-        check=True,
-        cwd=REPO_ROOT,
+        capture_output=True, text=True, cwd=REPO_ROOT, timeout=30,
     )
+    assert result.returncode == 0, result.stderr
     df = pd.read_csv(out)
 
     # At least 80% of each sensitive class should contain a class-relevant token in the path.
@@ -83,21 +76,21 @@ def test_seed_is_deterministic(tmp_path):
     out_a = tmp_path / "a.csv"
     out_b = tmp_path / "b.csv"
     for out in (out_a, out_b):
-        subprocess.run(
+        result = subprocess.run(
             [sys.executable, str(SCRIPT), "--out", str(out), "--seed", "42"],
-            check=True,
-            cwd=REPO_ROOT,
+            capture_output=True, text=True, cwd=REPO_ROOT, timeout=30,
         )
+        assert result.returncode == 0, result.stderr
     assert out_a.read_bytes() == out_b.read_bytes()
 
 
 def test_permissions_are_octal_strings(tmp_path):
     out = tmp_path / "golden.csv"
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out), "--seed", "42"],
-        check=True,
-        cwd=REPO_ROOT,
+        capture_output=True, text=True, cwd=REPO_ROOT, timeout=30,
     )
+    assert result.returncode == 0, result.stderr
     df = pd.read_csv(out)
     # Format: 0oNNN where N in 0-7
     assert df["Permissions"].str.match(r"^0o[0-7]{3,4}$").all()
