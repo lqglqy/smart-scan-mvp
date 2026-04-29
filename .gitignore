@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+out/
+corpus.txt
+golden_dataset.csv
+*.npy
+*.png
+.DS_Store
