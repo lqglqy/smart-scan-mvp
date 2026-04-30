@@ -46,7 +46,8 @@ python 03_pretrain_and_validate.py \
   Higher is better; > 0.3 means meaningful structure, > 0.6 is strong.
 - `nmi` — Normalized Mutual Information. Same direction.
 - `silhouette_cosine` — cluster compactness/separation. Higher is better.
-- `per_class_precision_recall` — after Hungarian remap of clusters→labels.
+- `per_class` — precision / recall / F1 / support per label, after Hungarian
+  remap of clusters→labels.
 - `centroid_cosine_matrix` — 4×4 similarity between class-mean embeddings.
   Want low off-diagonal between sensitive↔noise pairs.
 
