@@ -1,7 +1,8 @@
 """Smoke tests for 02_crawl_metadata.py.
 
 Builds a tiny temp directory tree and asserts the crawler's output format,
-exclusion handling, and resilience to permission errors.
+default and custom exclusion handling, --max-files capping, and nonzero
+exit on a missing root path.
 """
 from __future__ import annotations
 
@@ -59,7 +60,7 @@ def test_default_excludes_node_modules_and_git(sample_tree: Path, tmp_path: Path
     )
     assert result.returncode == 0, result.stderr
     text = out.read_text()
-    assert "node_modules" not in text
+    assert "/node_modules/" not in text
     assert "/.git/" not in text
 
 
