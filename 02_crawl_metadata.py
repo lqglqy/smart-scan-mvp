@@ -29,7 +29,7 @@ DEFAULT_EXCLUDES = [
     "__pycache__",
     ".venv",
     "venv",
-    "Library/Caches",
+    "*/Library/Caches",
     ".cache",
 ]
 
@@ -86,12 +86,14 @@ def _process(
     path: str,
     results_q: "queue.Queue[str | None]",
     error_count: list[int],
+    error_lock: threading.Lock,
 ) -> None:
     try:
         st = os.stat(path, follow_symlinks=False)
         results_q.put(_format_line(path, st))
     except (PermissionError, FileNotFoundError, OSError) as e:
-        error_count[0] += 1
+        with error_lock:
+            error_count[0] += 1
         print(f"[skip] {path}: {e}", file=sys.stderr)
 
 
@@ -105,22 +107,34 @@ def _writer(
     """Drain results_q to file. Enforces max_files by counting actual writes
     and signaling stop_event once the cap is hit. After stop, continues
     draining the queue (discarding) until SENTINEL arrives, so workers
-    aren't blocked on a full queue."""
+    aren't blocked on a full queue. If the writer crashes, finally-clause
+    sets stop_event and drains so workers can exit cleanly."""
     capped = False
-    with out_path.open("w", buffering=1) as fh:  # line-buffered
-        while True:
-            item = results_q.get()
-            if item is SENTINEL:
-                return
-            if capped:
-                continue  # discard
-            fh.write(item + "\n")
-            written[0] += 1
-            if written[0] % 5000 == 0:
-                print(f"[progress] wrote {written[0]} lines", file=sys.stderr)
-            if max_files is not None and written[0] >= max_files:
-                capped = True
-                stop_event.set()
+    try:
+        with out_path.open("w", buffering=1) as fh:  # line-buffered
+            while True:
+                item = results_q.get()
+                if item is SENTINEL:
+                    return
+                if capped:
+                    continue  # discard
+                fh.write(item + "\n")
+                written[0] += 1
+                if written[0] % 5000 == 0:
+                    print(f"[progress] wrote {written[0]} lines", file=sys.stderr)
+                if max_files is not None and written[0] >= max_files:
+                    capped = True
+                    stop_event.set()
+    finally:
+        stop_event.set()
+        # Drain anything still in flight so workers blocked on put() can exit.
+        try:
+            while True:
+                item = results_q.get_nowait()
+                if item is SENTINEL:
+                    break
+        except queue.Empty:
+            pass
 
 
 def crawl(
@@ -134,6 +148,7 @@ def crawl(
     results_q: "queue.Queue[str | None]" = queue.Queue(maxsize=10_000)
     stop_event = threading.Event()
     error_count = [0]
+    error_lock = threading.Lock()
     written = [0]
 
     writer_thread = threading.Thread(
@@ -153,7 +168,7 @@ def crawl(
                 continue
             if path is SENTINEL:
                 return
-            _process(path, results_q, error_count)
+            _process(path, results_q, error_count, error_lock)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = [pool.submit(consumer) for _ in range(workers)]
