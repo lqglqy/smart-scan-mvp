@@ -123,8 +123,8 @@ def _embed_texts(
                 max_length=max_seq_len,
                 return_tensors="pt",
             ).to(device)
-            # Use the encoder (model.roberta) directly to get hidden states.
-            hidden = model.roberta(**enc).last_hidden_state  # (B, T, D)
+            # Use the encoder (model.base_model) directly to get hidden states.
+            hidden = model.base_model(**enc).last_hidden_state  # (B, T, D)
             mask = enc["attention_mask"]
             pooled = mean_pool(
                 hidden.detach().to("cpu").numpy(),
